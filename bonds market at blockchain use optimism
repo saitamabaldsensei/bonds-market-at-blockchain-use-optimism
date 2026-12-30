@@ -1,0 +1,85 @@
+
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.20;
+
+contract OptimismBondMarket {
+
+    address public owner;
+
+    struct Bond {
+        string name;
+        uint256 price;
+        uint256 interest; // 500 = 5%
+        uint256 maturity;
+        bool active;
+    }
+
+    struct Investment {
+        uint256 bondId;
+        uint256 amount;
+        bool claimed;
+    }
+
+    uint256 public bondCount;
+    mapping(uint256 => Bond) public bonds;
+    mapping(address => Investment[]) public investments;
+
+    constructor() {
+        owner = msg.sender;
+    }
+
+    // Admin creates a bond
+    function createBond(
+        string memory name,
+        uint256 price,
+        uint256 interest,
+        uint256 duration
+    ) external {
+        require(msg.sender == owner, "Not admin");
+
+        bondCount++;
+
+        bonds[bondCount] = Bond(
+            name,
+            price,
+            interest,
+            block.timestamp + duration,
+            true
+        );
+    }
+
+    // Buy bond using ETH
+    function buyBond(uint256 bondId) external payable {
+        Bond memory bond = bonds[bondId];
+
+        require(bond.active, "Bond inactive");
+        require(msg.value == bond.price, "Incorrect payment");
+
+        investments[msg.sender].push(
+            Investment(bondId, msg.value, false)
+        );
+    }
+
+    // Claim principal + interest
+    function claimBond(uint256 index) external {
+        Investment storage inv = investments[msg.sender][index];
+        Bond memory bond = bonds[inv.bondId];
+
+        require(!inv.claimed, "Already claimed");
+        require(block.timestamp >= bond.maturity, "Not matured");
+
+        uint256 interestAmount =
+            inv.amount * bond.interest / 10000;
+
+        uint256 payout = inv.amount + interestAmount;
+
+        inv.claimed = true;
+
+        payable(msg.sender).transfer(payout);
+    }
+
+    // Admin deposits ETH for bond payouts
+    function depositFunds() external payable {
+        require(msg.sender == owner, "Not admin");
+    }
+}
